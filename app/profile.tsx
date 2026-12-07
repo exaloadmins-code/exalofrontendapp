@@ -79,6 +79,7 @@ import {
 import { Routes } from '@/constants/routes';
 import { ExaloTextInput } from '@/components/ui/TextInputField';
 import { useAppContext } from '@/providers';
+import { useAuth } from '@/auth/AuthProvider';
 import {
   defaultOnboardingState,
   defaultProfile,
@@ -389,6 +390,7 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { profile, onboarding, setProfileState, setOnboardingState } = useAppContext();
+  const { signOut } = useAuth();
 
   const [enter, setEnter] = useState(false);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
@@ -576,13 +578,9 @@ export default function ProfileScreen() {
   }, [closeModal, draft, notify, onboarding, profile, setOnboardingState, setProfileState]);
 
   const logout = useCallback(async () => {
-    await setOnboardingState({
-      ...onboarding,
-      completed: false,
-      currentStep: 1,
-    });
-    router.replace(Routes.OnboardingEmail as Href);
-  }, [onboarding, router, setOnboardingState]);
+    await signOut();
+    router.replace(Routes.Login as Href);
+  }, [router, signOut]);
 
   const deleteAccount = useCallback(async () => {
     await storage.clearAll();

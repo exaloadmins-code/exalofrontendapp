@@ -105,6 +105,8 @@ export type ExaloTextInputProps = Omit<TextInputProps, 'style'> & {
   helperText?: string;
   errorText?: string;
   leftIcon?: ReactNode;
+  /** Trailing control drawn inside the same bordered field, for example Show/Hide. */
+  rightAccessory?: ReactNode;
   containerStyle?: ViewStyle;
   /** @deprecated Prefer not to override chrome. Kept for layout margins only via containerStyle. */
   fieldStyle?: ViewStyle;
@@ -137,6 +139,7 @@ export const ExaloTextInput = forwardRef<ExaloTextInputHandle, ExaloTextInputPro
       helperText,
       errorText,
       leftIcon,
+      rightAccessory,
       containerStyle,
       fieldStyle,
       inputStyle,
@@ -173,7 +176,7 @@ export const ExaloTextInput = forwardRef<ExaloTextInputHandle, ExaloTextInputPro
     // Lovable: h-12 (48), rounded-2xl (16), border-input, bg-background, pl-10 with icon
     const height = s(48);
     const radius = s(16);
-    const padRight = s(16);
+    const padRight = rightAccessory ? s(72) : s(16);
     const padLeft = leftIcon ? s(40) : s(16);
     const iconLeft = s(14);
 
@@ -259,6 +262,20 @@ export const ExaloTextInput = forwardRef<ExaloTextInputHandle, ExaloTextInputPro
             >
               <View pointerEvents="none">{leftIcon}</View>
             </Pressable>
+          ) : null}
+
+          {rightAccessory ? (
+            <View
+              style={[
+                styles.rightAccessory,
+                {
+                  right: s(10),
+                  height: multiline ? s(80) : height,
+                },
+              ]}
+            >
+              {rightAccessory}
+            </View>
           ) : null}
 
           <TextInput
@@ -353,6 +370,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconHit: {
+    position: 'absolute',
+    zIndex: 2,
+    top: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  rightAccessory: {
     position: 'absolute',
     zIndex: 2,
     top: 0,

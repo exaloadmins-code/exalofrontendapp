@@ -28,6 +28,14 @@ export const Routes = {
   Profile: '/profile',
   Maths: '/maths',
   Train: '/train',
+  Login: '/auth/login',
+  Register: '/auth/register',
+  VerifyEmail: '/auth/verify-email',
+  ForgotPassword: '/auth/forgot-password',
+  ResetPassword: '/auth/reset-password',
+  AuthCallback: '/auth/callback',
+  DisplayName: '/auth/display-name',
+  AccountDisabled: '/auth/disabled',
 } as const;
 
 export type RoutePath = (typeof Routes)[keyof typeof Routes];
@@ -55,4 +63,12 @@ export const IMPLEMENTED_ROUTES: ReadonlySet<string> = new Set([
   Routes.Score,
   Routes.Parents,
   Routes.Profile,
+  Routes.Login,
+  Routes.Register,
+  Routes.VerifyEmail,
+  Routes.ForgotPassword,
+  Routes.ResetPassword,
+  Routes.AuthCallback,
+  Routes.DisplayName,
+  Routes.AccountDisabled,
 ]);

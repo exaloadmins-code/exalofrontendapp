@@ -18,6 +18,8 @@ export {
   DecorativeAssets,
   MiscellaneousAssets,
 } from './assets';
+export { AVATAR_CATALOGUE, isApprovedAvatarId } from './avatarCatalogue';
+export type { AvatarCatalogueId } from './avatarCatalogue';
 export {
   ONBOARDING_TOTAL_STEPS,
   ONBOARDING_YEARS,

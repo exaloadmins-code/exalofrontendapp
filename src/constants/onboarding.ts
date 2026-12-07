@@ -3,6 +3,7 @@
  * C:\projects\exalo\src\pages\Onboarding.tsx
  */
 import { AvatarAssets } from './assets';
+import { AVATAR_CATALOGUE, type AvatarCatalogueId } from './avatarCatalogue';
 
 export const ONBOARDING_TOTAL_STEPS = 5 as const;
 
@@ -31,16 +32,22 @@ export const ONBOARDING_SCHOOLS = [
   "St Paul's School",
 ] as const;
 
-export const ONBOARDING_AVATARS = [
-  { id: 'a1', source: AvatarAssets.avatar1 },
-  { id: 'a2', source: AvatarAssets.avatar2 },
-  { id: 'a3', source: AvatarAssets.avatar3 },
-  { id: 'a4', source: AvatarAssets.avatar4 },
-  { id: 'a5', source: AvatarAssets.avatar5 },
-  { id: 'a6', source: AvatarAssets.avatar6 },
-] as const;
+const AVATAR_SOURCES: Record<AvatarCatalogueId, number> = {
+  a1: AvatarAssets.avatar1,
+  a2: AvatarAssets.avatar2,
+  a3: AvatarAssets.avatar3,
+  a4: AvatarAssets.avatar4,
+  a5: AvatarAssets.avatar5,
+  a6: AvatarAssets.avatar6,
+};
 
-export type OnboardingAvatarId = (typeof ONBOARDING_AVATARS)[number]['id'];
+/** Same portraits and ids as `AVATAR_CATALOGUE`. The selection UI is unchanged. */
+export const ONBOARDING_AVATARS = AVATAR_CATALOGUE.map((item) => ({
+  id: item.id,
+  source: AVATAR_SOURCES[item.id],
+}));
+
+export type OnboardingAvatarId = AvatarCatalogueId;
 
 /**
  * Maps persisted `avatarId` (onboarding / profile) to an approved AvatarAssets source.

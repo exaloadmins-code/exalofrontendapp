@@ -1,3 +1,5 @@
+import 'react-native-url-polyfill/auto';
+import '@/auth/installAuthCrypto';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { PhoneViewport } from '@/components/layout/PhoneViewport';

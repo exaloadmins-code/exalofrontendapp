@@ -1,7 +1,9 @@
-import { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { Href, usePathname, useRootNavigationState, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
+import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { decideAuthRedirect, normalizePath } from '@/auth/routeAccess';
 import { AssetProvider } from './AssetProvider';
 import { ThemeProvider } from './ThemeProvider';
 import { Routes } from '@/constants/routes';
@@ -75,6 +77,20 @@ async function shouldResetOnboardingDev(): Promise<boolean> {
   return urlRequestsOnboardingReset(initial);
 }
 
+export function AppProvider({ children }: AppProviderProps) {
+  const [assetsReady, setAssetsReady] = useState(false);
+
+  return (
+    <ThemeProvider>
+      <AssetProvider ready={assetsReady}>
+        <AuthProvider>
+          <AppBootstrap onAssetsReady={setAssetsReady}>{children}</AppBootstrap>
+        </AuthProvider>
+      </AssetProvider>
+    </ThemeProvider>
+  );
+}
+
 /**
  * Bootstraps EXALO in order:
  * 1. fonts
@@ -82,28 +98,30 @@ async function shouldResetOnboardingDev(): Promise<boolean> {
  * 3. AsyncStorage (+ optional __DEV__ reset)
  * 4. onboarding state
  * 5. profile
- * 6. navigate to the correct route
+ * 6. navigate once authentication has restored
+ *
+ * Local onboarding is the child-profile flow. It is not authentication.
  */
-export function AppProvider({ children }: AppProviderProps) {
+function AppBootstrap({
+  children,
+  onAssetsReady,
+}: AppProviderProps & { onAssetsReady: (ready: boolean) => void }) {
   const router = useRouter();
   const pathname = usePathname();
   const navigationState = useRootNavigationState();
+  const auth = useAuth();
   const [phase, setPhase] = useState<AppBootstrapPhase>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [assetsReady, setAssetsReady] = useState(false);
   const [onboarding, setOnboarding] = useState<OnboardingState>(defaultOnboardingState);
   const [profile, setProfile] = useState<UserProfile>(defaultProfile);
   const [initialRoute, setInitialRoute] = useState<InitialRouteDecision | null>(null);
   const [isReady, setIsReady] = useState(false);
-  /** Apply bootstrap route once per bootstrap cycle — never fight Avatar→Home replace. */
-  const initialNavAppliedRef = useRef(false);
 
   const bootstrap = useCallback(async () => {
     try {
       setError(null);
       setIsReady(false);
-      setAssetsReady(false);
-      initialNavAppliedRef.current = false;
+      onAssetsReady(false);
 
       setPhase('fonts');
       if (Object.keys(CUSTOM_FONTS).length > 0) {
@@ -122,7 +140,7 @@ export function AppProvider({ children }: AppProviderProps) {
 
       setPhase('assets');
       await preloadImageAssets();
-      setAssetsReady(true);
+      onAssetsReady(true);
 
       setPhase('storage');
       await storage.init();
@@ -159,40 +177,31 @@ export function AppProvider({ children }: AppProviderProps) {
       const message = err instanceof Error ? err.message : 'Failed to initialise EXALO';
       setError(message);
       setPhase('error');
-      setAssetsReady(true);
+      onAssetsReady(true);
       setIsReady(true);
     }
-  }, []);
+  }, [onAssetsReady]);
 
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
 
   useEffect(() => {
-    if (!navigationState?.key) {
+    if (!navigationState?.key || !isReady || phase === 'error') {
       return;
     }
-    if (!isReady || !initialRoute || phase === 'error') {
+    if (auth.phase === 'restoring' || auth.phase === 'bootstrapping' || auth.phase === 'error') {
       return;
     }
-    if (initialNavAppliedRef.current) {
-      return;
+    const target = decideAuthRedirect({
+      pathname,
+      phase: auth.phase,
+      childHref: resolveInitialRoute(onboarding, profile).href,
+    });
+    if (target && normalizePath(target) !== normalizePath(pathname)) {
+      router.replace(target as Href);
     }
-    initialNavAppliedRef.current = true;
-
-    /**
-     * Preserve deep links / refresh on feature screens (M8 `/badges`, `/streak`,
-     * journey, etc.). Only force bootstrap navigation from `/`, or when
-     * onboarding is still incomplete (must land on the correct step).
-     */
-    const needsOnboarding = initialRoute.href.startsWith('/onboarding');
-    const onRoot = !pathname || pathname === '/';
-    if (!needsOnboarding && !onRoot) {
-      return;
-    }
-
-    router.replace(initialRoute.href as Href);
-  }, [navigationState?.key, isReady, initialRoute, phase, router, pathname]);
+  }, [auth.phase, isReady, navigationState?.key, onboarding, pathname, phase, profile, router]);
 
   const setOnboardingState = useCallback(async (next: OnboardingState) => {
     setOnboarding(next);
@@ -213,15 +222,12 @@ export function AppProvider({ children }: AppProviderProps) {
     const freshProfile = defaultProfile();
     setOnboarding(fresh);
     setProfile(freshProfile);
-    initialNavAppliedRef.current = false;
     setInitialRoute({
       target: Routes.OnboardingEmail,
       href: Routes.OnboardingEmail,
       reason: 'DEV reset — restart onboarding at Email',
     });
     router.replace(Routes.OnboardingEmail as Href);
-    // Mark applied so bootstrap effect does not immediately fight this replace.
-    initialNavAppliedRef.current = true;
   }, [router]);
 
   const value = useMemo<AppContextValue>(
@@ -251,18 +257,28 @@ export function AppProvider({ children }: AppProviderProps) {
     ],
   );
 
-  const showSplash = phase !== 'ready' && phase !== 'error';
+  const childHref = resolveInitialRoute(onboarding, profile).href;
+  const redirectTarget =
+    isReady && phase !== 'error'
+      ? decideAuthRedirect({ pathname, phase: auth.phase, childHref })
+      : null;
+  const redirectPending =
+    redirectTarget != null && normalizePath(redirectTarget) !== normalizePath(pathname);
+  const authBlocking = auth.phase === 'restoring' || auth.phase === 'bootstrapping';
+  const showSplash =
+    phase !== 'error' &&
+    auth.phase !== 'error' &&
+    (phase !== 'ready' || authBlocking || redirectPending);
 
   return (
-    <ThemeProvider>
-      <AssetProvider ready={assetsReady}>
-        <AppContext.Provider value={value}>
-          {children}
-          {showSplash ? <BootstrapSplash phase={phase} /> : null}
-          {phase === 'error' ? <BootstrapError message={error} onRetry={bootstrap} /> : null}
-        </AppContext.Provider>
-      </AssetProvider>
-    </ThemeProvider>
+    <AppContext.Provider value={value}>
+      {children}
+      {showSplash ? <BootstrapSplash phase={phase} /> : null}
+      {phase === 'error' ? <BootstrapError message={error} onRetry={bootstrap} /> : null}
+      {phase !== 'error' && auth.phase === 'error' ? (
+        <BootstrapError message={auth.errorMessage} onRetry={() => void auth.retry()} />
+      ) : null}
+    </AppContext.Provider>
   );
 }
 
