@@ -385,6 +385,12 @@ function testNoLegacyIdentity() {
   const release = readSrc('src/auth/releaseChildLearningState.ts');
   assert(release.includes('clearTrainResult'), 'child switches clear cached results');
   assert(!release.includes('completeTrain'), 'clearing local state does not complete a session');
+  const easGuard = readSrc('app.config.js');
+  assert(easGuard.includes("process.env.EAS_BUILD !== 'true'"), 'local Expo does not use the EAS URL guard');
+  assert(
+    easGuard.includes('EXPO_PUBLIC_API_URL must be the hosted https API origin'),
+    'an EAS build rejects a local API URL',
+  );
 }
 
 async function main() {

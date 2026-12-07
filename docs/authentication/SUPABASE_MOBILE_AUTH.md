@@ -65,9 +65,29 @@ After the parent is ready, the app loads `GET /me/children`.
 - Archived children stay on the chooser for past analytics and cannot start Train, Focus, or Test.
 - Ordinary learning does not call the administrator question-blueprint routes.
 
-## What was not verified here
+## AUTH-009 local acceptance
 
-- A real confirmation email was not sent.
-- A real password-recovery email was not sent.
-- The callback was not opened on an installed Android or iOS build.
-- The publishable key was not written into the repository. The app cannot sign in until `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is set locally.
+On 7 December 2026 the operator completed local functional acceptance against the local API. The tested journey was real Supabase login, parent bootstrap, child onboarding, Train, Practice, Focus, and Test, results, question review, multiple children, child switching, independent learning history, profile editing, archiving, session persistence, logout, and re-login. No functional authentication defect was reported.
+
+## EAS preview APK
+
+`eas.json` defines one preview profile: internal distribution and an Android APK. `app.json` associates Expo project `99cd5234-3823-434b-9f88-171b90f51f2b`, Android package `com.exalo.app`, and scheme `exalo`. The callback remains `exalo://auth/callback`.
+
+The preview profile does not set `EXPO_PUBLIC_API_URL`. A cloud build does not receive the gitignored `.env`, so the local `http://127.0.0.1:8000` value is not part of that build. `app.config.js` stops an EAS build when `EXPO_PUBLIC_API_URL` is missing, not https, or a local or LAN host, and when the publishable key is missing or is a secret key.
+
+Before the APK build, set these in the EAS preview environment:
+
+| Variable | Value |
+| --- | --- |
+| `EXPO_PUBLIC_API_URL` | The deployed Render origin, `https`, with no trailing slash |
+| `EXPO_PUBLIC_SUPABASE_URL` | `https://ttixsjcsabtqiptghzxj.supabase.co` |
+| `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | The project publishable key, stored as an EAS environment variable |
+
+Do not put the publishable key in Git. Do not start the build until the Render origin exists.
+
+## What remains before an installed-device test
+
+- Supabase redirect allow-list entry `exalo://auth/callback`.
+- Custom SMTP before external parent registrations.
+- Email confirmation and password recovery on an installed build.
+- The hosted API URL in the EAS preview environment.
