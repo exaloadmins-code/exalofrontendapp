@@ -66,7 +66,7 @@ function check(name, fn) {
 // 1. Maths Test start sends the development blueprint selector correctly.
 check('Maths start payload uses exalo-maths-mock v1 development', () => {
   const payload = buildMathsDevTestStartPayload(1);
-  assertEqual(payload.user_id, 1);
+  assertEqual(payload.child_profile_id, 1);
   assertEqual(payload.test_blueprint_code, 'exalo-maths-mock');
   assertEqual(payload.test_blueprint_version, 1);
   assertEqual(payload.purpose, 'development');

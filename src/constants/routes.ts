@@ -36,6 +36,8 @@ export const Routes = {
   AuthCallback: '/auth/callback',
   DisplayName: '/auth/display-name',
   AccountDisabled: '/auth/disabled',
+  Children: '/children',
+  ChildHistory: '/children/history',
 } as const;
 
 export type RoutePath = (typeof Routes)[keyof typeof Routes];
@@ -71,4 +73,6 @@ export const IMPLEMENTED_ROUTES: ReadonlySet<string> = new Set([
   Routes.AuthCallback,
   Routes.DisplayName,
   Routes.AccountDisabled,
+  Routes.Children,
+  Routes.ChildHistory,
 ]);

@@ -3,7 +3,7 @@
  * English continues to use loadTrainQuestions (local).
  */
 
-import { getDevUserId } from '@/config/env';
+import { assertCurrentEpoch, learningEpoch, runForActiveChild } from '@/auth/learningContext';
 import {
   formatEmptyPoolMessage,
   isEmptyPoolError,
@@ -97,16 +97,18 @@ export async function startMathsTrainSession(params: {
     throw new Error(`Unknown Maths topic slug "${params.topicSlug}".`);
   }
   const bankDifficulty = toBankDifficulty(params.difficulty);
-  const userId = getDevUserId();
+  const startedEpoch = learningEpoch();
 
   let started;
   try {
-    started = await startTrain({
-      user_id: userId,
-      subject: 'maths',
-      topic: params.topicSlug,
-      difficulty: normalizeTrainDifficulty(params.difficulty),
-    });
+    started = await runForActiveChild((childProfileId) =>
+      startTrain({
+        child_profile_id: childProfileId,
+        subject: 'maths',
+        topic: params.topicSlug,
+        difficulty: normalizeTrainDifficulty(params.difficulty),
+      }),
+    );
   } catch (err) {
     if (isEmptyPoolError(err)) {
       throw new Error(formatEmptyPoolMessage(err.body));
@@ -119,6 +121,7 @@ export async function startMathsTrainSession(params: {
     1,
     started.total_questions,
   );
+  assertCurrentEpoch(startedEpoch);
   return {
     source: 'api',
     sessionId: started.session_id,
@@ -147,7 +150,9 @@ export async function continueMathsTrainSession(params: {
     throw new Error(`Unknown Maths topic slug "${params.topicSlug}".`);
   }
   const bankDifficulty = toBankDifficulty(params.difficulty);
+  const startedEpoch = learningEpoch();
   const cont = await continueTrainSession(params.sessionId);
+  assertCurrentEpoch(startedEpoch);
   if (cont.session_id !== params.sessionId) {
     throw new Error('Train continue returned a different session_id.');
   }
@@ -159,6 +164,7 @@ export async function continueMathsTrainSession(params: {
     cont.added_from_question_number,
     cont.added_to_question_number,
   );
+  assertCurrentEpoch(startedEpoch);
   return {
     sessionId: cont.session_id,
     addedCount: cont.added_count,

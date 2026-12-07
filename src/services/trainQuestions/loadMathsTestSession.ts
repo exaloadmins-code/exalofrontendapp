@@ -3,7 +3,7 @@
  * English Test continues to use loadTestQuestions (local). No local Maths fallback.
  */
 
-import { getDevUserId } from '@/config/env';
+import { assertCurrentEpoch, learningEpoch, runForActiveChild } from '@/auth/learningContext';
 import {
   buildMathsDevTestStartPayload,
   startTest,
@@ -108,9 +108,9 @@ export async function startMathsTestSession(params: {
     throw new Error('startMathsTestSession is Maths-only.');
   }
 
-  const userId = getDevUserId();
-  const started: TestStartResponse = await startTest(
-    buildMathsDevTestStartPayload(userId),
+  const startedEpoch = learningEpoch();
+  const started: TestStartResponse = await runForActiveChild((childProfileId) =>
+    startTest(buildMathsDevTestStartPayload(childProfileId)),
   );
 
   if (
@@ -145,6 +145,7 @@ export async function startMathsTestSession(params: {
     seedAnswerFromGameplayQuestion(q, questions[i]),
   );
   const initialFlags = raw.map((q) => q.flagged === true);
+  assertCurrentEpoch(startedEpoch);
 
   return {
     source: 'api',

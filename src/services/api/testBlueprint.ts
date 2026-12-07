@@ -12,16 +12,16 @@ export const MATHS_TEST_DEV_BLUEPRINT = {
 export type TestBlueprintPurpose = 'production' | 'development';
 
 export type TestStartPayload = {
-  user_id: number;
+  child_profile_id: number;
   test_blueprint_code: string;
   test_blueprint_version: number;
   purpose: TestBlueprintPurpose;
 };
 
-/** Build the B3.3 development Maths start payload (centralized blueprint + user). */
-export function buildMathsDevTestStartPayload(userId: number): TestStartPayload {
+/** Build the Maths start payload for the selected child. The blueprint selector is unchanged. */
+export function buildMathsDevTestStartPayload(childProfileId: number): TestStartPayload {
   return {
-    user_id: userId,
+    child_profile_id: childProfileId,
     test_blueprint_code: MATHS_TEST_DEV_BLUEPRINT.code,
     test_blueprint_version: MATHS_TEST_DEV_BLUEPRINT.version,
     purpose: MATHS_TEST_DEV_BLUEPRINT.purpose,

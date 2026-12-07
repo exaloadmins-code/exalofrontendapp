@@ -32,7 +32,7 @@ export const PROFILE_COPY = {
   editNameDetails: 'Edit name & details',
   changeAvatar: 'Change avatar',
   email: 'Email',
-  school: 'School',
+  school: 'Target school',
   add: 'Add',
   settings: 'Settings',
   notifications: 'Notifications',

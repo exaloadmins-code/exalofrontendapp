@@ -3,7 +3,7 @@
  * English Focus continues to use loadFocusQuestions (local). No local Maths fallback.
  */
 
-import { getDevUserId } from '@/config/env';
+import { assertCurrentEpoch, learningEpoch, runForActiveChild } from '@/auth/learningContext';
 import {
   formatFocusInsufficientPoolMessage,
   isFocusInsufficientPoolError,
@@ -101,17 +101,19 @@ export async function startMathsFocusSession(params: {
     params.topicLabels.length <= 2
       ? params.topicLabels.join(' · ')
       : `${params.topicLabels.length} topics`;
-  const userId = getDevUserId();
+  const startedEpoch = learningEpoch();
 
   let started;
   try {
-    started = await startFocus({
-      user_id: userId,
-      subject: 'maths',
-      topics: topicSlugs,
-      difficulty: difficultyApiValue(params.difficulty),
-      question_count: params.questionCount,
-    });
+    started = await runForActiveChild((childProfileId) =>
+      startFocus({
+        child_profile_id: childProfileId,
+        subject: 'maths',
+        topics: topicSlugs,
+        difficulty: difficultyApiValue(params.difficulty),
+        question_count: params.questionCount,
+      }),
+    );
   } catch (err) {
     if (isFocusInsufficientPoolError(err)) {
       // Preserve ApiError + structured body so Focus can title the Train-style prompt.
@@ -134,6 +136,7 @@ export async function startMathsFocusSession(params: {
     started.session_id,
     started.total_questions,
   );
+  assertCurrentEpoch(startedEpoch);
   const questions = raw.map((q) =>
     backendGameplayQuestionToRow(q, {
       subjectType: 'Maths',

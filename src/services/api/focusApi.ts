@@ -6,7 +6,7 @@
 import { apiRequest } from '@/services/api/http';
 
 export type FocusStartPayload = {
-  user_id: number;
+  child_profile_id: number;
   subject: string;
   topics: string[];
   difficulty: string;

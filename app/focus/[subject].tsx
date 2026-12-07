@@ -2,6 +2,7 @@ import { Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { isStaleChildResponse } from '@/auth/learningContext';
 import { FocusSetupView } from '@/components/focus';
 import {
   FocusApiErrorModal,
@@ -252,6 +253,10 @@ export default function FocusScreen() {
       setPhase('play');
     } catch (e) {
       if (gen !== startGenRef.current) {
+        return;
+      }
+      if (isStaleChildResponse(e)) {
+        setLoading(false);
         return;
       }
       // Remain on setup — Train-style visible prompt (no gameplay, no local Maths).

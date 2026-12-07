@@ -30,26 +30,6 @@ export function getApiBaseUrl(): string {
   return url;
 }
 
-/**
- * Temporary development learner id for learning API calls until AUTH-008.
- * This is not authentication and is not parent ownership.
- */
-export function getDevUserId(): number {
-  const raw = requiredStatic('EXPO_PUBLIC_DEV_USER_ID', process.env.EXPO_PUBLIC_DEV_USER_ID);
-  if (!/^\d+$/.test(raw)) {
-    throw new Error(
-      `EXPO_PUBLIC_DEV_USER_ID must be a positive integer (got ${JSON.stringify(raw)}).`,
-    );
-  }
-  const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value < 1) {
-    throw new Error(
-      `EXPO_PUBLIC_DEV_USER_ID must be a positive integer (got ${JSON.stringify(raw)}).`,
-    );
-  }
-  return value;
-}
-
 /** Supabase project URL. Example: https://<project-ref>.supabase.co */
 export function getSupabaseUrl(): string {
   const url = requiredStatic(

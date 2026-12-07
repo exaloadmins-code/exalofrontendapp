@@ -5,7 +5,7 @@
 import { apiRequest } from '@/services/api/http';
 
 export type TrainStartPayload = {
-  user_id: number;
+  child_profile_id: number;
   subject: string;
   topic: string;
   difficulty: string;

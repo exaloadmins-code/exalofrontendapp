@@ -3,6 +3,9 @@ import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-nativ
 import { Href, usePathname, useRootNavigationState, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { AuthProvider, useAuth } from '@/auth/AuthProvider';
+import { ChildProvider, useChild } from '@/auth/ChildProvider';
+import { decideChildRoute } from '@/auth/childSelection';
+import { deviceDraftGeneration, registerDeviceChildDraftCleaner } from '@/auth/deviceChildDraft';
 import { decideAuthRedirect, normalizePath } from '@/auth/routeAccess';
 import { AssetProvider } from './AssetProvider';
 import { ThemeProvider } from './ThemeProvider';
@@ -84,7 +87,9 @@ export function AppProvider({ children }: AppProviderProps) {
     <ThemeProvider>
       <AssetProvider ready={assetsReady}>
         <AuthProvider>
-          <AppBootstrap onAssetsReady={setAssetsReady}>{children}</AppBootstrap>
+          <ChildProvider>
+            <AppBootstrap onAssetsReady={setAssetsReady}>{children}</AppBootstrap>
+          </ChildProvider>
         </AuthProvider>
       </AssetProvider>
     </ThemeProvider>
@@ -110,10 +115,16 @@ function AppBootstrap({
   const pathname = usePathname();
   const navigationState = useRootNavigationState();
   const auth = useAuth();
+  const child = useChild();
   const [phase, setPhase] = useState<AppBootstrapPhase>('idle');
   const [error, setError] = useState<string | null>(null);
   const [onboarding, setOnboarding] = useState<OnboardingState>(defaultOnboardingState);
   const [profile, setProfile] = useState<UserProfile>(defaultProfile);
+  registerDeviceChildDraftCleaner(() => {
+    const fresh = defaultOnboardingState();
+    setOnboarding(fresh);
+    void storage.setOnboarding(fresh);
+  });
   const [initialRoute, setInitialRoute] = useState<InitialRouteDecision | null>(null);
   const [isReady, setIsReady] = useState(false);
 
@@ -160,8 +171,11 @@ function AppBootstrap({
       }
 
       setPhase('onboarding');
+      const draftGeneration = deviceDraftGeneration();
       const onboardingState = await storage.getOnboarding();
-      setOnboarding(onboardingState);
+      if (deviceDraftGeneration() === draftGeneration) {
+        setOnboarding(onboardingState);
+      }
 
       setPhase('profile');
       const profileState = await storage.getProfile();
@@ -193,15 +207,44 @@ function AppBootstrap({
     if (auth.phase === 'restoring' || auth.phase === 'bootstrapping' || auth.phase === 'error') {
       return;
     }
-    const target = decideAuthRedirect({
-      pathname,
-      phase: auth.phase,
-      childHref: resolveInitialRoute(onboarding, profile).href,
-    });
+    const childHref =
+      child.gate === 'create'
+        ? Routes.OnboardingName
+        : child.gate === 'choose'
+          ? Routes.Children
+          : Routes.Home;
+    const childBlocking =
+      auth.phase === 'ready' &&
+      (child.gate === 'idle' || child.gate === 'loading' || child.gate === 'error');
+    const authTarget = childBlocking
+      ? null
+      : decideAuthRedirect({
+          pathname,
+          phase: auth.phase,
+          childHref,
+        });
+    const childTarget =
+      !childBlocking && auth.phase === 'ready' && !authTarget
+        ? decideChildRoute({
+            pathname,
+            gate: child.gate,
+            addingChild: child.addingChild,
+          })
+        : null;
+    const target = authTarget ?? childTarget;
     if (target && normalizePath(target) !== normalizePath(pathname)) {
       router.replace(target as Href);
     }
-  }, [auth.phase, isReady, navigationState?.key, onboarding, pathname, phase, profile, router]);
+  }, [
+    auth.phase,
+    child.addingChild,
+    child.gate,
+    isReady,
+    navigationState?.key,
+    pathname,
+    phase,
+    router,
+  ]);
 
   const setOnboardingState = useCallback(async (next: OnboardingState) => {
     setOnboarding(next);
@@ -257,18 +300,93 @@ function AppBootstrap({
     ],
   );
 
-  const childHref = resolveInitialRoute(onboarding, profile).href;
-  const redirectTarget =
-    isReady && phase !== 'error'
+  const childHref =
+    child.gate === 'create'
+      ? Routes.OnboardingName
+      : child.gate === 'choose'
+        ? Routes.Children
+        : Routes.Home;
+  const childBlocking =
+    isReady &&
+    auth.phase === 'ready' &&
+    (child.gate === 'idle' || child.gate === 'loading' || child.gate === 'error');
+  const authTarget =
+    isReady && phase !== 'error' && !childBlocking
       ? decideAuthRedirect({ pathname, phase: auth.phase, childHref })
       : null;
+  const childTarget =
+    isReady && phase !== 'error' && auth.phase === 'ready' && !childBlocking && !authTarget
+      ? decideChildRoute({
+          pathname,
+          gate: child.gate,
+          addingChild: child.addingChild,
+        })
+      : null;
+  const redirectTarget = authTarget ?? childTarget;
   const redirectPending =
     redirectTarget != null && normalizePath(redirectTarget) !== normalizePath(pathname);
   const authBlocking = auth.phase === 'restoring' || auth.phase === 'bootstrapping';
   const showSplash =
     phase !== 'error' &&
     auth.phase !== 'error' &&
-    (phase !== 'ready' || authBlocking || redirectPending);
+    child.gate !== 'error' &&
+    (phase !== 'ready' || authBlocking || childBlocking || redirectPending);
+
+  useEffect(() => {
+    const selected = child.selected;
+    if (!selected) {
+      return;
+    }
+    setProfile((prev) => {
+      const yearGroup =
+        selected.year_group === 'Year 4' ||
+        selected.year_group === 'Year 5' ||
+        selected.year_group === 'Year 6'
+          ? selected.year_group
+          : null;
+      if (
+        prev.displayName === selected.display_name &&
+        prev.yearGroup === yearGroup &&
+        prev.schoolName === selected.target_school_name &&
+        prev.avatarId === selected.avatar_id
+      ) {
+        return prev;
+      }
+      const next = {
+        ...prev,
+        displayName: selected.display_name,
+        yearGroup,
+        schoolName: selected.target_school_name,
+        avatarId: selected.avatar_id,
+      };
+      void storage.setProfile(next);
+      return next;
+    });
+  }, [child.selected]);
+
+  useEffect(() => {
+    if (!isReady || auth.phase !== 'signed_out') {
+      return;
+    }
+    const fresh = defaultOnboardingState();
+    setOnboarding(fresh);
+    void storage.setOnboarding(fresh);
+    setProfile((prev) => {
+      if (!prev.displayName && !prev.yearGroup && !prev.schoolName && !prev.avatarId && !prev.email) {
+        return prev;
+      }
+      const next = {
+        ...prev,
+        displayName: null,
+        email: null,
+        yearGroup: null,
+        schoolName: null,
+        avatarId: null,
+      };
+      void storage.setProfile(next);
+      return next;
+    });
+  }, [auth.phase, isReady]);
 
   return (
     <AppContext.Provider value={value}>
@@ -277,6 +395,9 @@ function AppBootstrap({
       {phase === 'error' ? <BootstrapError message={error} onRetry={bootstrap} /> : null}
       {phase !== 'error' && auth.phase === 'error' ? (
         <BootstrapError message={auth.errorMessage} onRetry={() => void auth.retry()} />
+      ) : null}
+      {phase !== 'error' && auth.phase === 'ready' && child.gate === 'error' ? (
+        <BootstrapError message={child.errorMessage} onRetry={() => void child.refresh()} />
       ) : null}
     </AppContext.Provider>
   );

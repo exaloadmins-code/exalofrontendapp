@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Href, useRouter } from 'expo-router';
 import { OnboardingShell, PrimaryButton } from '@/components';
 import { ONBOARDING_AVATARS, Routes } from '@/constants';
+import { childActionMessage, buildChildCreatePayload } from '@/auth/childDraft';
+import { useChild } from '@/auth/ChildProvider';
 import { useAppContext } from '@/providers';
 import { useResponsive } from '@/hooks';
 import { colors, fonts, typography } from '@/theme';
@@ -13,39 +15,42 @@ import { colors, fonts, typography } from '@/theme';
  */
 export default function OnboardingAvatarScreen() {
   const router = useRouter();
-  const { onboarding, profile, setOnboardingState, setProfileState } = useAppContext();
+  const { onboarding, setOnboardingState } = useAppContext();
+  const { createChild } = useChild();
   const { s, fs } = useResponsive();
   const [avatar, setAvatar] = useState(onboarding.avatarId ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const savingRef = useRef(false);
 
   useEffect(() => {
     setAvatar(onboarding.avatarId ?? '');
   }, [onboarding.avatarId]);
 
-  const canFinish = !!avatar;
+  const canFinish = !!avatar && !saving;
 
   const handleFinish = async () => {
-    if (!avatar) {
+    if (!avatar || savingRef.current) {
       return;
     }
-
-    const completedState = {
-      ...onboarding,
-      avatarId: avatar,
-      currentStep: 5 as const,
-      completed: true,
-    };
-
-    await setOnboardingState(completedState);
-    await setProfileState({
-      ...profile,
-      displayName: onboarding.displayName,
-      email: onboarding.email,
-      yearGroup: onboarding.yearGroup,
-      schoolName: onboarding.schoolName,
-      avatarId: avatar,
-    });
-
-    router.replace(Routes.Home as Href);
+    savingRef.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      const payload = buildChildCreatePayload({
+        displayName: onboarding.displayName,
+        yearGroup: onboarding.yearGroup,
+        schoolName: onboarding.schoolName,
+        avatarId: avatar,
+      });
+      await createChild(payload);
+      router.replace(Routes.Home as Href);
+    } catch (err) {
+      setError(childActionMessage(err));
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   const handleBack = () => {
@@ -109,8 +114,14 @@ export default function OnboardingAvatarScreen() {
           })}
         </View>
 
+        {error ? (
+          <Text style={{ color: colors.orange, fontSize: fs(13) }} accessibilityRole="alert">
+            {error}
+          </Text>
+        ) : null}
+
         <PrimaryButton
-          label="Let's Go! 🚀"
+          label={saving ? 'Saving...' : "Let's Go! 🚀"}
           tone="purple"
           disabled={!canFinish}
           onPress={handleFinish}

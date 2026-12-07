@@ -12,6 +12,7 @@ import {
   TEST_COPY as COPY,
   TEST_DURATION_MS,
 } from '@/constants/test';
+import { isStaleChildResponse } from '@/auth/learningContext';
 import { getSessionResults } from '@/services/api/sessionApi';
 import {
   submitTest,
@@ -198,6 +199,11 @@ export default function TestScreen() {
         })
         .catch((err: unknown) => {
           if (generation !== startGenerationRef.current) {
+            return;
+          }
+          if (isStaleChildResponse(err)) {
+            startingRef.current = false;
+            setPhase('instructions');
             return;
           }
           startingRef.current = false;

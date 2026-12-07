@@ -241,7 +241,8 @@ assert(
   'shared GET /sessions/{id}/results',
 );
 
-assert(/getDevUserId\(\)/.test(mathsLoader), 'getDevUserId used for Focus start');
+assert(/child_profile_id:\s*childProfileId/.test(mathsLoader), 'Focus start sends the selected child');
+assert(!/getDevUserId\(/.test(mathsLoader), 'Focus start does not use a legacy learner id');
 assert(
   /topics:\s*topicSlugs/.test(mathsLoader),
   'frontend topic slugs sent (not DB ids)',

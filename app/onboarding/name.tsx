@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import { OnboardingShell, PrimaryButton, TextInputField } from '@/components';
 import { OnboardingAssets, Routes } from '@/constants';
+import { useChild } from '@/auth/ChildProvider';
 import { useAppContext } from '@/providers';
 import { useResponsive } from '@/hooks';
 import { colors, fonts, typography } from '@/theme';
@@ -15,6 +16,7 @@ import { colors, fonts, typography } from '@/theme';
 export default function OnboardingNameScreen() {
   const router = useRouter();
   const { onboarding, setOnboardingState } = useAppContext();
+  const { addingChild, cancelAddChild } = useChild();
   const { s, fs } = useResponsive();
   const [name, setName] = useState(onboarding.displayName ?? '');
 
@@ -38,12 +40,16 @@ export default function OnboardingNameScreen() {
   };
 
   const handleBack = () => {
-    void setOnboardingState({ ...onboarding, currentStep: 1, completed: false });
-    router.replace(Routes.OnboardingEmail);
+    if (!addingChild) {
+      return;
+    }
+    cancelAddChild();
+    void setOnboardingState({ ...onboarding, currentStep: 2, completed: false });
+    router.replace(Routes.Children as Href);
   };
 
   return (
-    <OnboardingShell step={2} onBack={handleBack}>
+    <OnboardingShell step={2} onBack={addingChild ? handleBack : undefined}>
       <View>
         <View style={[styles.hero, { backgroundColor: colors.backgroundDeep }]}>
           <Image

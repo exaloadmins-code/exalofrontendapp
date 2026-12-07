@@ -54,6 +54,17 @@ Do not change these during AUTH-007. Add them before integration testing:
 
 Site URL can stay as it is. No SMTP, CAPTCHA, or attack-protection change is part of this phase.
 
+## Child profiles (AUTH-008)
+
+After the parent is ready, the app loads `GET /me/children`.
+
+- No active child opens the existing name, year, target-school, and avatar onboarding. `POST /me/children` runs only when that form is finished.
+- One active child is selected automatically. Several active children restore the last valid choice for this parent, or open the child chooser.
+- The stored choice is keyed by the parent auth user id. Logout and a parent change clear it, along with the in-memory learning handoff.
+- Learning starts and analytics send `child_profile_id` for the selected child. Session answer, flag, continue, complete, submit, and result calls keep using the session id.
+- Archived children stay on the chooser for past analytics and cannot start Train, Focus, or Test.
+- Ordinary learning does not call the administrator question-blueprint routes.
+
 ## What was not verified here
 
 - A real confirmation email was not sent.

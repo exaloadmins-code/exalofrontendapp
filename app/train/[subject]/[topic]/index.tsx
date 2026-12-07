@@ -12,6 +12,7 @@ import {
   normalizeTrainDifficulty,
   trainTopicLabel,
 } from '@/constants/train';
+import { isStaleChildResponse } from '@/auth/learningContext';
 import { getSessionResults } from '@/services/api/sessionApi';
 import { completeTrain } from '@/services/api/trainApi';
 import { getTrainSelection } from '@/services/trainSelection';
@@ -126,6 +127,10 @@ export default function TrainGameplayScreen() {
 
     run().catch((err: unknown) => {
       if (cancelled) return;
+      if (isStaleChildResponse(err)) {
+        setLoading(false);
+        return;
+      }
       const message =
         err instanceof Error ? err.message : 'Failed to load questions.';
       setError(message);

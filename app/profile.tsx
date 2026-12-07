@@ -13,6 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
+  Alert,
   Image,
   KeyboardAvoidingView,
   Linking,
@@ -63,7 +64,6 @@ import {
   PROFILE_PAGE_PADDING_X,
   SUPPORT_EMAIL,
   resolveAvatarSource,
-  type OnboardingYearOption,
   type ProfileAccent,
 } from '@/constants';
 import {
@@ -77,16 +77,16 @@ import {
   PROFILE_PRIMARY,
 } from '@/constants/profile';
 import { Routes } from '@/constants/routes';
+import { ExaloSelect } from '@/components/ui/ExaloSelect';
 import { ExaloTextInput } from '@/components/ui/TextInputField';
 import { useAppContext } from '@/providers';
+import { childActionMessage, isChildYearGroup } from '@/auth/childDraft';
+import { useChild } from '@/auth/ChildProvider';
 import { useAuth } from '@/auth/AuthProvider';
 import {
-  defaultOnboardingState,
-  defaultProfile,
   getProfilePrefs,
   getStreakView,
   setProfilePref,
-  storage,
 } from '@/services';
 import { colors, fonts } from '@/theme';
 
@@ -389,8 +389,10 @@ export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { profile, onboarding, setProfileState, setOnboardingState } = useAppContext();
-  const { signOut } = useAuth();
+  const { profile } = useAppContext();
+  const { signOut, authenticatedParent } = useAuth();
+  const childFlow = useChild();
+  const selectedChild = childFlow.selected;
 
   const [enter, setEnter] = useState(false);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
@@ -413,12 +415,13 @@ export default function ProfileScreen() {
   const [toast, setToast] = useState<ToastPayload | null>(null);
 
   const shellWidth = Math.min(PROFILE_CONTENT_MAX_WIDTH, Math.max(0, width));
-  const name = profile.displayName?.trim() || PROFILE_COPY.explorer;
-  const yearLabel = profile.yearGroup?.trim() || PROFILE_COPY.galaxyCadet;
-  const avatarSource = resolveAvatarSource(profile.avatarId);
-  /** Profile email is display-only — never use “Add” CTA copy here. */
-  const emailDisplay = profile.email?.trim() || '—';
-  const schoolDisplay = profile.schoolName?.trim() || PROFILE_COPY.add;
+  const name = selectedChild?.display_name?.trim() || 'Add a child';
+  const yearLabel = selectedChild?.year_group?.trim() || 'Add year group';
+  const avatarSource = resolveAvatarSource(selectedChild?.avatar_id ?? null);
+  /** Parent email stays separate from the child profile. */
+  const emailDisplay = authenticatedParent?.email?.trim() || '—';
+  const parentName = authenticatedParent?.displayName?.trim() || '—';
+  const schoolDisplay = selectedChild?.target_school_name?.trim() || PROFILE_COPY.add;
 
   const dismissToast = useCallback(() => setToast(null), []);
 
@@ -488,18 +491,18 @@ export default function ProfileScreen() {
   useEffect(() => {
     if (modal === 'edit-profile') {
       setDraft({
-        name: profile.displayName ?? '',
-        year: profile.yearGroup ?? '',
-        school: profile.schoolName ?? '',
+        name: selectedChild?.display_name ?? '',
+        year: selectedChild?.year_group ?? '',
+        school: selectedChild?.target_school_name ?? '',
       });
     }
-  }, [modal, profile]);
+  }, [modal, selectedChild]);
 
   useEffect(() => {
     if (modal === 'contact' || modal === 'report' || modal === 'suggest') {
       setForm({
-        name: profile.displayName ?? '',
-        email: profile.email ?? '',
+        name: authenticatedParent?.displayName ?? '',
+        email: authenticatedParent?.email ?? '',
         subject:
           modal === 'report'
             ? 'Problem report from Exalo app'
@@ -509,7 +512,7 @@ export default function ProfileScreen() {
         message: '',
       });
     }
-  }, [modal, profile.displayName, profile.email]);
+  }, [authenticatedParent?.displayName, authenticatedParent?.email, modal]);
 
   const close = useCallback(() => {
     if (router.canGoBack()) {
@@ -541,54 +544,84 @@ export default function ProfileScreen() {
 
   const pickAvatar = useCallback(
     async (id: string) => {
-      const next = { ...profile, avatarId: id };
-      await setProfileState(next);
-      await setOnboardingState({ ...onboarding, avatarId: id });
-      setAvatarPickerOpen(false);
+      if (!selectedChild) {
+        notify('Add a child first', 'Choose or create a child before changing an avatar.');
+        return;
+      }
+      try {
+        await childFlow.updateSelected({ avatar_id: id });
+        setAvatarPickerOpen(false);
+      } catch (error) {
+        notify('Could not save', childActionMessage(error));
+      }
     },
-    [onboarding, profile, setOnboardingState, setProfileState],
+    [childFlow, notify, selectedChild],
   );
 
   const saveProfile = useCallback(async () => {
-    const displayName = draft.name.trim() || null;
+    const displayName = draft.name.trim();
     const yearRaw = draft.year.trim();
-    const yearGroup = yearRaw || null;
-    const schoolName = draft.school.trim() || null;
-
-    await setProfileState({
-      ...profile,
-      displayName,
-      yearGroup,
-      schoolName,
-    });
-
-    const onboardingYear = (ONBOARDING_YEARS as readonly string[]).includes(yearRaw)
-      ? (yearRaw as OnboardingYearOption)
-      : onboarding.yearGroup;
-
-    await setOnboardingState({
-      ...onboarding,
-      displayName,
-      yearGroup: onboardingYear,
-      schoolName,
-    });
-
-    notify('Profile updated', 'Your details have been saved.');
-    closeModal();
-  }, [closeModal, draft, notify, onboarding, profile, setOnboardingState, setProfileState]);
+    if (!selectedChild) {
+      notify('Add a child first', 'Choose or create a child before saving.');
+      return;
+    }
+    if (!displayName) {
+      notify('Name required', "Enter the child's name.");
+      return;
+    }
+    if (!isChildYearGroup(yearRaw)) {
+      notify('Year group required', 'Choose Year 4, Year 5, or Year 6.');
+      return;
+    }
+    try {
+      await childFlow.updateSelected({
+        display_name: displayName,
+        year_group: yearRaw,
+        target_school_name: draft.school.trim() || null,
+      });
+      notify('Profile updated', 'Your details have been saved.');
+      closeModal();
+    } catch (error) {
+      notify('Could not save', childActionMessage(error));
+    }
+  }, [childFlow, closeModal, draft, notify, selectedChild]);
 
   const logout = useCallback(async () => {
     await signOut();
     router.replace(Routes.Login as Href);
   }, [router, signOut]);
 
-  const deleteAccount = useCallback(async () => {
-    await storage.clearAll();
-    await setOnboardingState(defaultOnboardingState());
-    await setProfileState(defaultProfile());
-    notify('Account deleted', "We're sorry to see you go.");
-    router.replace(Routes.OnboardingEmail as Href);
-  }, [router, setOnboardingState, setProfileState]);
+  const deleteAccount = useCallback(() => {
+    notify('Deletion is not available', 'A parent account cannot be deleted from the app.');
+  }, [notify]);
+
+  const confirmArchive = useCallback(() => {
+    if (!selectedChild || selectedChild.archived) {
+      return;
+    }
+    Alert.alert(
+      'Archive this child?',
+      'Past results stay available. An archived child cannot start Train, Focus, or Test.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Archive',
+          style: 'destructive',
+          onPress: () => {
+            void childFlow.archiveSelected().then(
+              () => {
+                notify('Child archived', 'Choose an active child to keep learning.');
+                router.replace(Routes.Children as Href);
+              },
+              (error: unknown) => {
+                notify('Could not archive', childActionMessage(error));
+              },
+            );
+          },
+        },
+      ],
+    );
+  }, [childFlow, notify, router, selectedChild]);
 
   const sendEmail = useCallback(async () => {
     if (!form.message.trim()) {
@@ -794,6 +827,25 @@ export default function ProfileScreen() {
               value={schoolDisplay}
               onPress={() => setModal('edit-profile')}
             />
+            <Row icon={ShieldCheck} label="Parent" value={parentName} right={null} />
+            <Row
+              icon={UserCog}
+              label="Switch child"
+              onPress={() => router.push(Routes.Children as Href)}
+            />
+            <Row
+              icon={UserIcon}
+              label="Add a child"
+              onPress={() => {
+                childFlow.beginAddChild();
+                router.push(Routes.OnboardingName as Href);
+              }}
+            />
+            <Row
+              icon={AlertTriangle}
+              label="Archive child"
+              onPress={confirmArchive}
+            />
           </Section>
 
           <Section icon={Settings} title={PROFILE_COPY.settings} accent="secondary">
@@ -909,19 +961,20 @@ export default function ProfileScreen() {
           </View>
           <View>
             <FieldLabel label="Year group" />
-            <ExaloTextInput
-              value={draft.year}
-              onChangeText={(v) => setDraft({ ...draft, year: v })}
-              placeholder="e.g. Year 5"
-              containerStyle={styles.inputContainer}
+            <ExaloSelect
+              options={ONBOARDING_YEARS}
+              value={draft.year || null}
+              onChange={(value) => setDraft({ ...draft, year: value ?? '' })}
+              placeholder="Choose year group"
+              accessibilityLabel="Year group"
             />
           </View>
           <View>
-            <FieldLabel label="School" />
+            <FieldLabel label="Target school" />
             <ExaloTextInput
               value={draft.school}
               onChangeText={(v) => setDraft({ ...draft, school: v })}
-              placeholder="e.g. Greenfield Primary"
+              placeholder="Optional target school"
               containerStyle={styles.inputContainer}
             />
           </View>

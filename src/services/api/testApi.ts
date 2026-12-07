@@ -129,6 +129,16 @@ export function startTest(payload: TestStartPayload): Promise<TestStartResponse>
   });
 }
 
+export function generateTestFromBlueprint(
+  blueprintId: number,
+  childProfileId: number,
+): Promise<{ session_id: number; total_questions: number; total_time_minutes: number }> {
+  return apiRequest('/test/generate-from-blueprint/' + blueprintId, {
+    method: 'POST',
+    body: JSON.stringify({ child_profile_id: childProfileId }),
+  });
+}
+
 export function answerTestQuestion(
   payload: TestAnswerPayload,
 ): Promise<TestAnswerResponse> {
