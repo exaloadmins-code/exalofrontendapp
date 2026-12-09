@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
   BackHandler,
@@ -34,6 +34,11 @@ import {
   type FilteredReviewMode,
 } from '@/services/trainQuestions/testNavigationState';
 import { TrainQuestionDiagram } from '@/components/train/TrainQuestionDiagram';
+import {
+  displayedQuestionIdentity,
+  displayedQuestionScrollKey,
+  nextQuestionCollectionGeneration,
+} from '@/components/train/displayedQuestionScroll';
 import { TestFinishReviewModal } from '@/components/test/TestFinishReviewModal';
 import { TestQuestionNavigator } from '@/components/test/TestQuestionNavigator';
 import { fonts } from '@/theme';
@@ -307,6 +312,24 @@ export function TrainQuizPlayer({
   const onFinalizeErrorRef = useRef(onFinalizeError);
   onFinalizeErrorRef.current = onFinalizeError;
   const prevVisibleIdxRef = useRef<number | null>(null);
+  const questionScrollRef = useRef<ScrollView>(null);
+  const questionCollectionRef = useRef({
+    rows: questions,
+    generation: 0,
+  });
+  if (questions !== questionCollectionRef.current.rows) {
+    const previousRows = questionCollectionRef.current.rows;
+    questionCollectionRef.current = {
+      rows: questions,
+      generation: nextQuestionCollectionGeneration(
+        questionCollectionRef.current.generation,
+        previousRows,
+        questions,
+        previousRows.map(displayedQuestionIdentity),
+        questions.map(displayedQuestionIdentity),
+      ),
+    };
+  }
   const onPageContinueRef = useRef(onPageContinue);
   onPageContinueRef.current = onPageContinue;
   const [finalizing, setFinalizing] = useState(false);
@@ -517,6 +540,14 @@ export function TrainQuizPlayer({
 
   const contentWidth = Math.min(windowWidth - 32, T.contentMaxWidth);
   const q = questions[idx];
+  const visibleScrollKey = displayedQuestionScrollKey(
+    questionCollectionRef.current.generation,
+    idx,
+    q ? displayedQuestionIdentity(q) : null,
+  );
+  useLayoutEffect(() => {
+    questionScrollRef.current?.scrollTo({ x: 0, y: 0, animated: false });
+  }, [visibleScrollKey]);
   const opts = useMemo(() => (q ? getTrainOptions(q) : []), [q]);
   const correct = (q?.Correct_Option ?? 'A')
     .toString()
@@ -907,6 +938,7 @@ export function TrainQuizPlayer({
       </View>
 
       <ScrollView
+        ref={questionScrollRef}
         style={styles.scroll}
         contentContainerStyle={[
           styles.scrollContent,
