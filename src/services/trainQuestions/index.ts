@@ -14,14 +14,6 @@ export type {
   LoadTrainQuestionsParams,
   LoadTrainQuestionsResult,
 } from './loadTrainQuestions';
-export {
-  loadFocusQuestions,
-  canonicalizeFocusDifficulty,
-} from './loadFocusQuestions';
-export type {
-  LoadFocusQuestionsParams,
-  LoadFocusQuestionsResult,
-} from './loadFocusQuestions';
 export { loadTestQuestions } from './loadTestQuestions';
 export type {
   LoadTestQuestionsParams,
@@ -53,7 +45,10 @@ export type {
   EnglishTrainSessionLoad,
   EnglishTrainContinueLoad,
 } from './loadEnglishTrainSession';
-export { startMathsFocusSession } from './loadMathsFocusSession';
+export {
+  startFocusSession,
+  startMathsFocusSession,
+} from './loadMathsFocusSession';
 export type { MathsFocusSessionLoad } from './loadMathsFocusSession';
 export { startMathsTestSession } from './loadMathsTestSession';
 export type { MathsTestSessionLoad } from './loadMathsTestSession';

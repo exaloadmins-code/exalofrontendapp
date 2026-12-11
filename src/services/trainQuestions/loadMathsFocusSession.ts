@@ -1,6 +1,6 @@
 /**
- * Maths Focus API session loader — exact question_count unique questions.
- * English Focus continues to use loadFocusQuestions (local). No local Maths fallback.
+ * Focus API session loader — exact question_count unique questions.
+ * Maths and English both use this path. No local question fallback.
  */
 
 import { assertCurrentEpoch, learningEpoch, runForActiveChild } from '@/auth/learningContext';
@@ -20,8 +20,10 @@ import type {
   TrainQuestionRow,
   TrainSubjectType,
 } from '@/services/trainQuestions/types';
-import type { FocusDifficulty } from '@/constants/focus';
-import { isValidFocusQuestionCount } from '@/constants/focus';
+import {
+  isValidFocusQuestionCount,
+  type FocusDifficulty,
+} from '@/constants/focusMission';
 import type { JourneySubject } from '@/constants/journey';
 import { trainTopicsFor } from '@/constants/train';
 
@@ -59,7 +61,7 @@ function resolveTopicSlugs(
   for (const label of topicLabels) {
     const slug = byLabel.get(label);
     if (!slug) {
-      throw new Error(`Unknown topic "${label}" for Maths Focus.`);
+      throw new Error(`Unknown topic "${label}" for Focus.`);
     }
     slugs.push(slug);
   }
@@ -77,14 +79,14 @@ async function fetchAllQuestions(
   return questions;
 }
 
-export async function startMathsFocusSession(params: {
+export async function startFocusSession(params: {
   subject: JourneySubject;
   topicLabels: string[];
   difficulty: FocusDifficulty;
   questionCount: number;
 }): Promise<MathsFocusSessionLoad> {
-  if (params.subject !== 'maths') {
-    throw new Error('startMathsFocusSession is Maths-only.');
+  if (params.subject !== 'maths' && params.subject !== 'english') {
+    throw new Error(`Unsupported Focus subject "${params.subject}".`);
   }
   if (params.topicLabels.length < 2 || params.topicLabels.length > 10) {
     throw new Error('Focus requires between 2 and 10 topics.');
@@ -108,7 +110,7 @@ export async function startMathsFocusSession(params: {
     started = await runForActiveChild((childProfileId) =>
       startFocus({
         child_profile_id: childProfileId,
-        subject: 'maths',
+        subject: params.subject,
         topics: topicSlugs,
         difficulty: difficultyApiValue(params.difficulty),
         question_count: params.questionCount,
@@ -139,7 +141,7 @@ export async function startMathsFocusSession(params: {
   assertCurrentEpoch(startedEpoch);
   const questions = raw.map((q) =>
     backendGameplayQuestionToRow(q, {
-      subjectType: 'Maths',
+      subjectType: params.subject === 'english' ? 'English' : 'Maths',
       topicLabel,
       bankDifficulty,
       sessionId: started.session_id,
@@ -154,8 +156,18 @@ export async function startMathsFocusSession(params: {
     topics: started.topics,
     difficulty: started.difficulty,
     questions,
-    subjectType: 'Maths',
+    subjectType: params.subject === 'english' ? 'English' : 'Maths',
     topicLabel,
     bankDifficulty,
   };
+}
+
+/** Maths callers keep this name. English uses startFocusSession. */
+export async function startMathsFocusSession(
+  params: Parameters<typeof startFocusSession>[0],
+): Promise<MathsFocusSessionLoad> {
+  if (params.subject !== 'maths') {
+    throw new Error('startMathsFocusSession is Maths-only.');
+  }
+  return startFocusSession(params);
 }

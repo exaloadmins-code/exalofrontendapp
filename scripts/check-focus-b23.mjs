@@ -29,13 +29,18 @@ function exists(rel) {
 
 // ── A. QUESTION COUNT ──────────────────────────────────────────────
 const focusConstants = read('src/constants/focus.ts');
+const focusMission = read('src/constants/focusMission.ts');
 assert(
-  /FOCUS_MIN_QUESTION_COUNT\s*=\s*5/.test(focusConstants),
+  /FOCUS_MIN_QUESTION_COUNT\s*=\s*5/.test(focusMission),
   'FOCUS_MIN_QUESTION_COUNT = 5',
 );
 assert(
-  /FOCUS_MAX_QUESTION_COUNT\s*=\s*50/.test(focusConstants),
+  /FOCUS_MAX_QUESTION_COUNT\s*=\s*50/.test(focusMission),
   'FOCUS_MAX_QUESTION_COUNT = 50',
+);
+assert(
+  /from '@\/constants\/focusMission'/.test(focusConstants),
+  'focus.ts re-exports the mission bounds',
 );
 assert(
   !/FOCUS_QUESTIONS_PER_RUN\s*=\s*20/.test(focusConstants),
@@ -167,34 +172,22 @@ assert(
   'count copy title present in constants',
 );
 
-// ── B. MATHS / ENGLISH SPLIT ───────────────────────────────────────
+// ── B. MATHS / ENGLISH API PATH ────────────────────────────────────
 assert(
-  /startMathsFocusSession/.test(focusRoute),
-  'Maths Focus uses startMathsFocusSession',
+  /startFocusSession/.test(focusRoute),
+  'Focus route starts through startFocusSession',
 );
 assert(
-  /subject === 'maths'/.test(focusRoute) ||
-    /subject === \"maths\"/.test(focusRoute),
-  'Maths branch in Focus route',
+  !/loadFocusQuestions/.test(focusRoute),
+  'Focus route does not call loadFocusQuestions',
 );
 assert(
-  /loadFocusQuestions/.test(focusRoute),
-  'English path still uses loadFocusQuestions',
+  !/buildLocalFocusResultSnapshot/.test(focusRoute),
+  'Focus route does not build local results',
 );
 assert(
-  /English — local only|English remains local|local only/.test(focusRoute),
-  'English local path documented in route',
-);
-
-const localLoader = read('src/services/trainQuestions/loadFocusQuestions.ts');
-assert(
-  /subject === 'maths'/.test(localLoader) &&
-    /English-local only/.test(localLoader),
-  'loadFocusQuestions rejects Maths (no local Maths fallback)',
-);
-assert(
-  /limit:\s*number/.test(localLoader) || /limit: number/.test(localLoader),
-  'English loader requires explicit limit (no default 20)',
+  !exists('src/services/trainQuestions/loadFocusQuestions.ts'),
+  'obsolete local Focus loader removed',
 );
 
 const mathsLoader = read('src/services/trainQuestions/loadMathsFocusSession.ts');
@@ -423,8 +416,8 @@ assert(
   'Maths Focus Results marked source api',
 );
 assert(
-  /buildLocalFocusResultSnapshot/.test(focusRoute),
-  'local English Results builder retained',
+  /sessionCompletedOnBackendRef/.test(focusRoute),
+  'completion safeguard remains on the shared results path',
 );
 
 const hydrator = read('src/services/trainQuestions/resultsHydrator.ts');
@@ -470,8 +463,8 @@ assert(
   'no silent reduction / pad language in Maths loader',
 );
 assert(
-  /No local Maths fallback/.test(mathsLoader),
-  'Maths loader documents no local Maths fallback',
+  /No local question fallback/.test(mathsLoader),
+  'Focus loader documents no local question fallback',
 );
 
 assert(

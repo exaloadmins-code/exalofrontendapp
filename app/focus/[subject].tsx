@@ -33,8 +33,7 @@ import {
   FocusQuestionTiming,
   TrainAnswerWriteQueue,
   hydrateTrainResultFromApi,
-  loadFocusQuestions,
-  startMathsFocusSession,
+  startFocusSession,
   type OptionLetter,
   type TrainAnswerRecord,
   type TrainBankDifficulty,
@@ -71,7 +70,7 @@ function focusCompletionErrorPrompt(): FocusApiErrorPrompt {
  * Setup: multi-topic (≥2) + one difficulty + explicit question count (5–50, no default).
  * Maths: POST /focus/start → GET /sessions/.../questions → answer queue + timing →
  *        complete + GET /sessions/.../results.
- * English: local loadFocusQuestions with the learner-selected count.
+ * English and Maths both start through the Focus API.
  * Results: Home → /home; Try Again → Focus setup (fresh count required).
  */
 export default function FocusScreen() {
@@ -205,47 +204,25 @@ export default function FocusScreen() {
     timingRef.current = null;
 
     try {
-      if (subject === 'maths') {
-        const loaded = await startMathsFocusSession({
-          subject,
-          topicLabels: selectedTopics,
-          difficulty: selectedDifficulty,
-          questionCount: confirmedCount,
-        });
-        if (gen !== startGenRef.current) {
-          return;
-        }
-        const timing = new FocusQuestionTiming();
-        timingRef.current = timing;
-        writeQueueRef.current = TrainAnswerWriteQueue.forFocus(
-          loaded.sessionId,
-          (sessionIndex) => timing.getCumulativeSeconds(sessionIndex),
-        );
-        bankDifficultyRef.current = loaded.bankDifficulty;
-        setSource('api');
-        setSessionId(loaded.sessionId);
-        setQuestions(loaded.questions);
-        setSessionDifficulty(selectedDifficulty);
-        setAnswers([]);
-        setSessionStartedAtMs(Date.now());
-        setSessionKey((k) => k + 1);
-        setPhase('play');
-        return;
-      }
-
-      // English — local only. Never call Focus API.
-      const result = await loadFocusQuestions({
+      const loaded = await startFocusSession({
         subject,
         topicLabels: selectedTopics,
-        difficulties: [selectedDifficulty],
-        limit: confirmedCount,
+        difficulty: selectedDifficulty,
+        questionCount: confirmedCount,
       });
       if (gen !== startGenRef.current) {
         return;
       }
-      setSource('local');
-      setSessionId(null);
-      setQuestions(result.questions);
+      const timing = new FocusQuestionTiming();
+      timingRef.current = timing;
+      writeQueueRef.current = TrainAnswerWriteQueue.forFocus(
+        loaded.sessionId,
+        (sessionIndex) => timing.getCumulativeSeconds(sessionIndex),
+      );
+      bankDifficultyRef.current = loaded.bankDifficulty;
+      setSource('api');
+      setSessionId(loaded.sessionId);
+      setQuestions(loaded.questions);
       setSessionDifficulty(selectedDifficulty);
       setAnswers([]);
       setSessionStartedAtMs(Date.now());
@@ -408,19 +385,7 @@ export default function FocusScreen() {
   }`;
 
   const resultsSnapshot: TrainResultSnapshot | null =
-    phase === 'results'
-      ? source === 'api' && apiResults
-        ? apiResults
-        : subject
-          ? buildLocalFocusResultSnapshot({
-              subject,
-              title: quizTitle,
-              answers,
-              questions,
-              questionCount: questions.length,
-            })
-          : null
-      : null;
+    phase === 'results' && source === 'api' ? apiResults : null;
 
   if (!subject) {
     return (
@@ -507,32 +472,6 @@ export default function FocusScreen() {
       onStart={start}
     />
   );
-}
-
-function buildLocalFocusResultSnapshot(params: {
-  subject: JourneySubject;
-  title: string;
-  answers: TrainAnswerRecord[];
-  questions: TrainQuestionRow[];
-  questionCount: number;
-}): TrainResultSnapshot {
-  const { subject, title, answers, questions, questionCount } = params;
-  const totalQuestions = questions.length || answers.length;
-  const totalCorrect = answers.filter((a) => a.isCorrect).length;
-  return {
-    subject,
-    topicSlug: 'focus',
-    topicLabel: 'Focus',
-    difficulty: 'easy',
-    questionCount,
-    title,
-    answers,
-    questions,
-    totalQuestions,
-    totalCorrect,
-    completedAt: Date.now(),
-    source: 'local',
-  };
 }
 
 const styles = StyleSheet.create({
