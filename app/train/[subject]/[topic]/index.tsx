@@ -17,12 +17,15 @@ import { getSessionResults } from '@/services/api/sessionApi';
 import { completeTrain } from '@/services/api/trainApi';
 import { getTrainSelection } from '@/services/trainSelection';
 import {
-  loadTrainQuestions,
   type TrainAnswerRecord,
   type TrainBankDifficulty,
   type TrainQuestionRow,
 } from '@/services/trainQuestions';
 import { TrainAnswerWriteQueue } from '@/services/trainQuestions/answerWriteQueue';
+import {
+  continueEnglishTrainSession,
+  startEnglishTrainSession,
+} from '@/services/trainQuestions/loadEnglishTrainSession';
 import {
   continueMathsTrainSession,
   startMathsTrainSession,
@@ -31,11 +34,9 @@ import { hydrateTrainResultFromApi } from '@/services/trainQuestions/resultsHydr
 import { setTrainResult } from '@/services/trainResults';
 import { fonts } from '@/theme';
 
-/** Local English Train page size (server Maths page size is fixed at 20). */
-const LOCAL_TRAIN_PAGE_SIZE = 20;
-
 /**
- * Train Gameplay — Maths uses continuous backend pages; English stays local.
+ * Train Gameplay — Maths and English use continuous backend pages.
+ * An API error does not fall back to local questions.
  */
 export default function TrainGameplayScreen() {
   const router = useRouter();
@@ -89,22 +90,26 @@ export default function TrainGameplayScreen() {
     continueInFlightRef.current = false;
 
     const run = async () => {
-      if (subject !== 'maths') {
-        const result = await loadTrainQuestions({
+      if (subject === 'english') {
+        const loaded = await startEnglishTrainSession({
           subject,
           topicSlug,
           difficulty,
-          limit: LOCAL_TRAIN_PAGE_SIZE,
         });
         if (cancelled) return;
-        setSource('local');
-        setSessionId(null);
-        setHasMore(false);
-        setQuestions(result.questions);
-        setBankDifficultyLabel(result.bankDifficulty);
-        bankDifficultyRef.current = result.bankDifficulty;
+        setSource('api');
+        setSessionId(loaded.sessionId);
+        writeQueueRef.current = new TrainAnswerWriteQueue(loaded.sessionId);
+        setQuestions(loaded.questions);
+        setHasMore(loaded.hasMore);
+        setBankDifficultyLabel(loaded.bankDifficulty);
+        bankDifficultyRef.current = loaded.bankDifficulty;
         setLoading(false);
         return;
+      }
+
+      if (subject !== 'maths') {
+        throw new Error(`Unsupported Train subject "${subject}".`);
       }
 
       // Maths API path — never fall back to local bank.
@@ -186,12 +191,20 @@ export default function TrainGameplayScreen() {
       await queue.drain();
       const prior = questionsRef.current;
       const priorLength = prior.length;
-      const cont = await continueMathsTrainSession({
-        sessionId,
-        subject,
-        topicSlug,
-        difficulty,
-      });
+      const cont =
+        subject === 'english'
+          ? await continueEnglishTrainSession({
+              sessionId,
+              subject,
+              topicSlug,
+              difficulty,
+            })
+          : await continueMathsTrainSession({
+              sessionId,
+              subject,
+              topicSlug,
+              difficulty,
+            });
       const existingIds = new Set(prior.map((q) => q.Question_ID));
       for (const row of cont.questions) {
         if (existingIds.has(row.Question_ID)) {
@@ -244,24 +257,11 @@ export default function TrainGameplayScreen() {
     });
   };
 
-  const onSeeResults = (answers: TrainAnswerRecord[]) => {
+  const onSeeResults = (_answers: TrainAnswerRecord[]) => {
     if (!subject || !topicSlug || !topicLabel) {
       return;
     }
-    // Maths API: setTrainResult already called in onBeforeSeeResults.
-    if (source !== 'api') {
-      setTrainResult({
-        subject,
-        topicSlug,
-        topicLabel,
-        difficulty,
-        title: `Train Mode · ${topicLabel}`,
-        answers,
-        questions,
-        totalQuestions: questions.length,
-        source: 'local',
-      });
-    }
+    // API: setTrainResult already called in onBeforeSeeResults.
     router.push({
       pathname: '/train/[subject]/[topic]/results',
       params: {

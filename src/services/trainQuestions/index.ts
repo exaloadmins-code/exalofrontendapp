@@ -45,6 +45,14 @@ export type {
   MathsTrainSessionLoad,
   MathsTrainContinueLoad,
 } from './loadMathsTrainSession';
+export {
+  startEnglishTrainSession,
+  continueEnglishTrainSession,
+} from './loadEnglishTrainSession';
+export type {
+  EnglishTrainSessionLoad,
+  EnglishTrainContinueLoad,
+} from './loadEnglishTrainSession';
 export { startMathsFocusSession } from './loadMathsFocusSession';
 export type { MathsFocusSessionLoad } from './loadMathsFocusSession';
 export { startMathsTestSession } from './loadMathsTestSession';

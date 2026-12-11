@@ -1,6 +1,6 @@
 /**
  * Maths Train API session loader — continuous pages of up to 20.
- * English continues to use loadTrainQuestions (local).
+ * English API Train uses `loadEnglishTrainSession`.
  */
 
 import { assertCurrentEpoch, learningEpoch, runForActiveChild } from '@/auth/learningContext';

@@ -1,9 +1,10 @@
 /**
- * Train question loader seam.
+ * Local Train question loader.
  *
- * English (and Focus/Test via their own loaders) still use the local bank.
- * Maths Train gameplay uses `startMathsTrainSession` / API — do NOT call this
- * for Maths API sessions (no LOCAL_REPEAT_TO_FILL on the API path).
+ * Learner-facing English Train uses `startEnglishTrainSession`.
+ * Learner-facing Maths Train uses `startMathsTrainSession`.
+ * Neither journey calls this loader, and neither falls back to it.
+ * English Focus and English Test keep their own local loaders.
  */
 
 import type { JourneySubject } from '@/constants/journey';
