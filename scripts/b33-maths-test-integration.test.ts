@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   buildMathsDevTestStartPayload,
+  buildTestStartPayload,
   MATHS_TEST_DEV_BLUEPRINT,
   usesMathsTestApi,
 } from '../src/services/api/testBlueprint';
@@ -73,8 +74,22 @@ check('Maths start payload uses exalo-maths-mock v1 development', () => {
   assertEqual(MATHS_TEST_DEV_BLUEPRINT.code, 'exalo-maths-mock');
 });
 
-// 2. English Test remains local (routing guard).
-check('English does not use Maths Test API', () => {
+// 2. English uses its own development blueprint. Maths payload stays the wrapper.
+check('English development payload is exalo-english-mock and sends no quotas', () => {
+  const english = buildTestStartPayload('english', 1);
+  assertEqual(english.child_profile_id, 1);
+  assertEqual(english.test_blueprint_code, 'exalo-english-mock');
+  assertEqual(english.test_blueprint_version, 1);
+  assertEqual(english.purpose, 'development');
+  assertEqual(
+    JSON.stringify(Object.keys(english).sort()),
+    JSON.stringify([
+      'child_profile_id',
+      'purpose',
+      'test_blueprint_code',
+      'test_blueprint_version',
+    ]),
+  );
   assertEqual(usesMathsTestApi('english'), false);
   assertEqual(usesMathsTestApi('maths'), true);
   assertEqual(usesMathsTestApi(null), false);
@@ -436,12 +451,15 @@ check('Mission Review still ignores flagged-correct and unanswered', () => {
   );
 });
 
-check('English remains local; Maths uses API', () => {
+check('Both subjects use the common Test API loader', () => {
   assertEqual(usesMathsTestApi('english'), false);
   assertEqual(usesMathsTestApi('maths'), true);
   const route = readSrc('app/test/[subject].tsx');
-  assertOk(/English — local only/.test(route) || /local only/.test(route));
-  assertOk(/usesMathsTestApi\(subject\)/.test(route));
+  assertOk(/startTestSession\(\{ subject \}\)/.test(route));
+  assertEqual(/loadTestQuestions/.test(route), false);
+  assertEqual(/usesMathsTestApi\(subject\)/.test(route), false);
+  assertOk(/deferCorrectness/.test(route));
+  assertOk(/setSessionEndsAtMs\(loaded\.expiresAtMs\)/.test(route));
 });
 
 check('Train/Focus defaults do not enable Test-only UX props', () => {

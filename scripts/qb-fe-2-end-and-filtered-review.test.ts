@@ -122,7 +122,7 @@ const onBeforeTrainResults = between(
 const onBeforeTestResults = between(
   testRoute,
   'const onBeforeSeeResults = async',
-  'const onTimeExpired',
+  'const onSeeResults',
 );
 
 check('Train route enables End; Focus and Test do not', () => {

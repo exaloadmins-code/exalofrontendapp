@@ -607,8 +607,8 @@ async function main() {
   assert(/subject: params\.subject/.test(loader), 'loader sends the screen subject');
   assert(!/questionBank|generateQuestions|loadFocusQuestions/.test(loader), 'loader has no local bank');
   assert(/isCorrect: deferCorrectness \? false : letter === correct/.test(player), 'player defers correctness instead of using the placeholder');
-  assert(/loadTestQuestions/.test(testRoute), 'English Test still uses its local loader');
-  assert(/English — local only|local only/.test(testRoute), 'English Test local path remains');
+  assert(/startTestSession\(/.test(testRoute), 'English Test uses the common API loader');
+  assert(!/loadTestQuestions/.test(testRoute), 'English Test no longer uses the local loader');
   assert(/ENGLISH_SEEDS/.test(bank) && /englishQuestions/.test(bank), 'shared English seed bank remains');
   assert(!/results\.subject/.test(focus), 'screen does not read a results subject field');
   assert(/startEnglishTrainSession/.test(trainRoute), 'English Train loader wiring remains');

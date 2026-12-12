@@ -14,11 +14,6 @@ export type {
   LoadTrainQuestionsParams,
   LoadTrainQuestionsResult,
 } from './loadTrainQuestions';
-export { loadTestQuestions } from './loadTestQuestions';
-export type {
-  LoadTestQuestionsParams,
-  LoadTestQuestionsResult,
-} from './loadTestQuestions';
 export {
   letteredOptionsFromBackend,
   optionTextForLetter,
@@ -50,7 +45,7 @@ export {
   startMathsFocusSession,
 } from './loadMathsFocusSession';
 export type { MathsFocusSessionLoad } from './loadMathsFocusSession';
-export { startMathsTestSession } from './loadMathsTestSession';
+export { startMathsTestSession, startTestSession } from './loadMathsTestSession';
 export type { MathsTestSessionLoad } from './loadMathsTestSession';
 export {
   testResultsToShared,

@@ -2,26 +2,14 @@
  * Lovable TestMode copy + visual tokens (`pages/TestMode.tsx`).
  * Gameplay / results reuse Train QuizPlayer tokens (`trainGameplay` / `trainResults`).
  *
- * TIMER: intentional Exalo production departure from Lovable (Lovable has no Test timer).
+ * The countdown itself uses the backend expires_at value, not these display numbers.
  */
 
-/** Lovable `perTopic = 2` → 10 topics × 2 = 20 question mock paper. */
-export const TEST_QUESTIONS_PER_TOPIC = 2;
-
 /**
- * TEMPORARY testing duration for Exalo production Test Mode.
- * Change this single constant later (e.g. 5 → 20) without rewriting timer logic.
- * Planned production target: 20 minutes.
- */
-export const TEST_DURATION_MINUTES = 5;
-
-export const TEST_DURATION_SECONDS = TEST_DURATION_MINUTES * 60;
-export const TEST_DURATION_MS = TEST_DURATION_SECONDS * 1000;
-
-/**
- * Product-spec instruction copy / display values for the Test Instructions screen.
- * Runtime Test configuration (paper size, timer) will be updated in a separate milestone.
- * Do NOT wire Start Test / gameplay to these numbers yet.
+ * Product-spec instruction copy for the Test Instructions screen.
+ * These 45-question / 45-minute values are the future production presentation.
+ * Development execution (20 questions, 5 minutes) comes from the backend
+ * blueprint response and must not be copied into this display.
  */
 export const TEST_INSTRUCTIONS_DISPLAY = {
   questionCount: 45,
@@ -48,11 +36,11 @@ export const TEST_COPY = {
   startingTest: 'Starting…',
   statQuestionsLabel: 'Questions',
   statMinutesLabel: 'Minutes',
-  /** Learner-safe Maths API start failure — never surface URL/env/stack. */
+  /** Learner-safe API start failure — never surface URL/env/stack. */
   startErrorTitle: "Couldn't start test",
   startErrorBody:
-    'We could not start your Maths test right now. Please try again in a moment.',
-  /** Learner-safe Maths API finish / results failure. */
+    'We could not start your test right now. Please try again in a moment.',
+  /** Learner-safe API finish / results failure. */
   finishErrorTitle: "Couldn't finish test",
   finishErrorBody:
     'We could not save your test results right now. Please try again.',

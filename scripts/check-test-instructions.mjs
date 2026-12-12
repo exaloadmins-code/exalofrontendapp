@@ -47,13 +47,23 @@ assert.match(
 assert.match(testScreen, /const startTest = \(\) =>/, 'startTest exists');
 assert.match(
   testScreen,
-  /startTest[\s\S]*loadTestQuestions\(\{ subject \}\)/,
-  'Start Test loads paper',
+  /startTest[\s\S]*startTestSession\(\{ subject \}\)/,
+  'Start Test loads the backend paper',
+);
+assert.doesNotMatch(
+  testScreen,
+  /loadTestQuestions/,
+  'Start Test does not build a local paper',
 );
 assert.match(
   testScreen,
-  /setSessionEndsAtMs\(Date\.now\(\) \+ TEST_DURATION_MS\)/,
-  'timer starts only after paper load in Start path',
+  /setSessionEndsAtMs\(loaded\.expiresAtMs\)/,
+  'countdown uses the backend expiry',
+);
+assert.doesNotMatch(
+  testScreen,
+  /Date\.now\(\) \+ TEST_DURATION_MS/,
+  'countdown is not a local duration',
 );
 assert.match(
   testScreen,
@@ -129,15 +139,21 @@ assert.match(
   /TEST_INSTRUCTIONS_DISPLAY[\s\S]*questionCount:\s*45[\s\S]*durationMinutes:\s*45/,
   'display spec is 45 questions / 45 minutes',
 );
-assert.match(
+assert.doesNotMatch(
   testConstants,
-  /TEST_DURATION_MINUTES = 5/,
-  'runtime duration unchanged (still 5)',
+  /expectedQuestionCount|exalo-english-mock|exalo-maths-mock/,
+  'instruction constants are not the development blueprint',
+);
+const blueprint = read('src/services/api/testBlueprint.ts');
+assert.match(
+  blueprint,
+  /DEV_TEST_EXPECTED_QUESTION_COUNT = 20/,
+  'development execution expects 20 questions',
 );
 assert.match(
-  testConstants,
-  /TEST_QUESTIONS_PER_TOPIC = 2/,
-  'runtime per-topic count unchanged (still 2)',
+  blueprint,
+  /DEV_TEST_EXPECTED_DURATION_MINUTES = 5/,
+  'development execution expects 5 minutes',
 );
 assert.match(testConstants, /instructionBullets/, 'instruction copy present');
 assert.match(

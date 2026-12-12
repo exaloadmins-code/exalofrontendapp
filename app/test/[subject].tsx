@@ -5,26 +5,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TestInstructionsView } from '@/components/test';
 import { TrainQuizPlayer } from '@/components/train/TrainQuizPlayer';
 import { TrainResultsView } from '@/components/train/TrainResultsView';
-import { normalizeJourneySubject, type JourneySubject } from '@/constants/journey';
+import { normalizeJourneySubject } from '@/constants/journey';
 import { Routes } from '@/constants/routes';
 import {
   TEST,
   TEST_COPY as COPY,
-  TEST_DURATION_MS,
 } from '@/constants/test';
 import { isStaleChildResponse } from '@/auth/learningContext';
 import { getSessionResults } from '@/services/api/sessionApi';
 import {
   submitTest,
-  usesMathsTestApi,
   type TestResultsResponse,
 } from '@/services/api/testApi';
 import {
   TestFlagWriteQueue,
   TrainAnswerWriteQueue,
   hydrateTrainResultFromApi,
-  loadTestQuestions,
-  startMathsTestSession,
+  startTestSession,
   testResultsToShared,
   type OptionLetter,
   type TrainAnswerRecord,
@@ -37,11 +34,14 @@ import { fonts } from '@/theme';
 type TestPhase = 'instructions' | 'loading' | 'play' | 'results' | 'error';
 
 /**
- * B3.3 Test — Maths is API-backed; English remains local.
+ * Test — Mathematics and English both use the development blueprint API.
  *
- * Maths: POST /test/start → GET /sessions/.../questions → answer queue →
- *        POST /test/submit → GET /sessions/.../results → shared Results UI.
- * English: loadTestQuestions (local) + local timer/snapshot — unchanged.
+ * POST /test/start → GET /sessions/.../questions → answer and flag queues →
+ * POST /test/submit → GET /sessions/.../results → shared Results UI.
+ *
+ * Instructions stay on the 45-question / 45-minute production display.
+ * Gameplay count and countdown come from the backend response.
+ * There is no local paper, local score, or local deadline.
  *
  * Lifecycle:
  *   instructions → (Start Test) → loading → play → results
@@ -68,7 +68,6 @@ export default function TestScreen() {
   const [error, setError] = useState<string | null>(() =>
     subject ? null : COPY.missingSubjectBody,
   );
-  const [source, setSource] = useState<'api' | 'local'>('local');
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [apiResults, setApiResults] = useState<TrainResultSnapshot | null>(
     null,
@@ -117,7 +116,6 @@ export default function TestScreen() {
     setAnswers([]);
     setSessionEndsAtMs(null);
     setSessionId(null);
-    setSource('local');
     setApiResults(null);
     setInitialAnswers(undefined);
     setInitialFlags(undefined);
@@ -137,22 +135,11 @@ export default function TestScreen() {
       setAnswers([]);
       setSessionEndsAtMs(null);
       setSessionId(null);
-      setSource('local');
       setApiResults(null);
       return;
     }
     resetToInstructions();
   }, [subject, resetToInstructions]);
-
-  const finalizeLocalAttempt = useCallback(
-    (submitted: TrainAnswerRecord[]) => {
-      if (finalizedRef.current) return;
-      finalizedRef.current = true;
-      setAnswers(buildPaperReview(questions, submitted));
-      setPhase('results');
-    },
-    [questions],
-  );
 
   const startTest = () => {
     if (!subject || startingRef.current) {
@@ -174,62 +161,22 @@ export default function TestScreen() {
     setInitialAnswers(undefined);
     setInitialFlags(undefined);
 
-    if (usesMathsTestApi(subject)) {
-      // Maths API — never use local Maths Test bank once API session starts.
-      startMathsTestSession({ subject })
-        .then((loaded) => {
-          if (generation !== startGenerationRef.current) {
-            return;
-          }
-          writeQueueRef.current = TrainAnswerWriteQueue.forTest(loaded.sessionId);
-          flagQueueRef.current = new TestFlagWriteQueue(loaded.sessionId);
-          bankDifficultyRef.current = loaded.bankDifficulty;
-          setSource('api');
-          setSessionId(loaded.sessionId);
-          setQuestions(loaded.questions);
-          setExpectedTotal(loaded.totalQuestions);
-          setInitialAnswers(loaded.initialAnswers);
-          setInitialFlags(loaded.initialFlags);
-          finalizedRef.current = false;
-          setAnswers([]);
-          setSessionEndsAtMs(loaded.expiresAtMs);
-          setSessionKey((k) => k + 1);
-          setPhase('play');
-          startingRef.current = false;
-        })
-        .catch((err: unknown) => {
-          if (generation !== startGenerationRef.current) {
-            return;
-          }
-          if (isStaleChildResponse(err)) {
-            startingRef.current = false;
-            setPhase('instructions');
-            return;
-          }
-          startingRef.current = false;
-          void err;
-          setError(COPY.startErrorBody);
-          setSessionEndsAtMs(null);
-          setSessionId(null);
-          setSource('local');
-          setPhase('error');
-        });
-      return;
-    }
-
-    // English — local only. Never call Test API.
-    loadTestQuestions({ subject })
-      .then((result) => {
+    startTestSession({ subject })
+      .then((loaded) => {
         if (generation !== startGenerationRef.current) {
           return;
         }
-        setSource('local');
-        setSessionId(null);
-        setQuestions(result.questions);
-        setExpectedTotal(result.expectedTotal);
+        writeQueueRef.current = TrainAnswerWriteQueue.forTest(loaded.sessionId);
+        flagQueueRef.current = new TestFlagWriteQueue(loaded.sessionId);
+        bankDifficultyRef.current = loaded.bankDifficulty;
+        setSessionId(loaded.sessionId);
+        setQuestions(loaded.questions);
+        setExpectedTotal(loaded.totalQuestions);
+        setInitialAnswers(loaded.initialAnswers);
+        setInitialFlags(loaded.initialFlags);
         finalizedRef.current = false;
         setAnswers([]);
-        setSessionEndsAtMs(Date.now() + TEST_DURATION_MS);
+        setSessionEndsAtMs(loaded.expiresAtMs);
         setSessionKey((k) => k + 1);
         setPhase('play');
         startingRef.current = false;
@@ -238,11 +185,18 @@ export default function TestScreen() {
         if (generation !== startGenerationRef.current) {
           return;
         }
+        if (isStaleChildResponse(err)) {
+          startingRef.current = false;
+          setPhase('instructions');
+          return;
+        }
         startingRef.current = false;
-        const message =
-          err instanceof Error ? err.message : 'Failed to load test.';
-        setError(message);
+        void err;
+        setError(COPY.startErrorBody);
+        setQuestions([]);
+        setExpectedTotal(0);
         setSessionEndsAtMs(null);
+        setSessionId(null);
         setPhase('error');
       });
   };
@@ -251,7 +205,7 @@ export default function TestScreen() {
     sessionIndex: number,
     letter: OptionLetter,
   ) => {
-    if (source !== 'api' || sessionId == null) {
+    if (sessionId == null) {
       return;
     }
     const q = questionsRef.current[sessionIndex];
@@ -267,7 +221,7 @@ export default function TestScreen() {
   };
 
   const onFlagChange = (sessionIndex: number, flagged: boolean) => {
-    if (source !== 'api' || sessionId == null) {
+    if (sessionId == null) {
       return;
     }
     const queue =
@@ -279,7 +233,7 @@ export default function TestScreen() {
   };
 
   const onBeforeSeeResults = async (_runAnswers: TrainAnswerRecord[]) => {
-    if (source !== 'api' || sessionId == null || !subject) {
+    if (sessionId == null || !subject) {
       return;
     }
     if (completingRef.current) {
@@ -338,17 +292,8 @@ export default function TestScreen() {
   };
 
   const onSeeResults = (runAnswers: TrainAnswerRecord[]) => {
-    if (source === 'api') {
-      setAnswers(runAnswers);
-      setPhase('results');
-      return;
-    }
-    finalizeLocalAttempt(runAnswers);
-  };
-
-  const onTimeExpired = (runAnswers: TrainAnswerRecord[]) => {
-    // Local English only — Maths API expiry uses onBeforeSeeResults via QuizPlayer.
-    finalizeLocalAttempt(runAnswers);
+    setAnswers(runAnswers);
+    setPhase('results');
   };
 
   const onTryAgain = () => {
@@ -371,19 +316,7 @@ export default function TestScreen() {
   );
 
   const resultsSnapshot: TrainResultSnapshot | null =
-    phase === 'results'
-      ? source === 'api' && apiResults
-        ? apiResults
-        : subject
-          ? buildTestResultSnapshot({
-              subject,
-              title: quizTitle,
-              answers,
-              questions,
-              paperSize: questions.length,
-            })
-          : null
-      : null;
+    phase === 'results' ? apiResults : null;
 
   if (!subject || phase === 'error') {
     return (
@@ -478,18 +411,17 @@ export default function TestScreen() {
       onExit={exitToJourney}
       onSeeResults={onSeeResults}
       sessionEndsAtMs={sessionEndsAtMs ?? undefined}
-      onTimeExpired={source === 'local' ? onTimeExpired : undefined}
-      deferCorrectness={source === 'api'}
-      onAnswerChange={source === 'api' ? onAnswerChange : undefined}
-      onBeforeSeeResults={source === 'api' ? onBeforeSeeResults : undefined}
-      initialAnswers={source === 'api' ? initialAnswers : undefined}
-      initialFlags={source === 'api' ? initialFlags : undefined}
+      deferCorrectness
+      onAnswerChange={onAnswerChange}
+      onBeforeSeeResults={onBeforeSeeResults}
+      initialAnswers={initialAnswers}
+      initialFlags={initialFlags}
       allowUnansweredNavigation
       showQuestionNavigator
       allowFlagging
       requireFinishReview
       showEndTest
-      onFlagChange={source === 'api' ? onFlagChange : undefined}
+      onFlagChange={onFlagChange}
     />
   );
 }
@@ -507,60 +439,6 @@ function isTestResultsPayload(
     typeof record.score_percentage === 'number' &&
     Array.isArray(record.questions)
   );
-}
-
-/**
- * Expand submitted answers to the full paper: unanswered slots get
- * `chosen: null` / `isCorrect: false` — never a fabricated letter.
- * English local Results only.
- */
-function buildPaperReview(
-  questions: TrainQuestionRow[],
-  submitted: TrainAnswerRecord[],
-): TrainAnswerRecord[] {
-  const byQid = new Map(submitted.map((a) => [a.qid, a]));
-  return questions.map((q) => {
-    const existing = byQid.get(q.Question_ID);
-    if (existing) {
-      return existing;
-    }
-    const correct = (q.Correct_Option ?? 'A')
-      .toString()
-      .trim()
-      .toUpperCase() as OptionLetter;
-    return {
-      qid: q.Question_ID,
-      chosen: null,
-      correct,
-      isCorrect: false,
-    };
-  });
-}
-
-function buildTestResultSnapshot(params: {
-  subject: JourneySubject;
-  title: string;
-  answers: TrainAnswerRecord[];
-  questions: TrainQuestionRow[];
-  paperSize: number;
-}): TrainResultSnapshot {
-  const { subject, title, answers, questions, paperSize } = params;
-  const totalQuestions = paperSize > 0 ? paperSize : answers.length;
-  const totalCorrect = answers.filter((a) => a.isCorrect).length;
-  return {
-    subject,
-    topicSlug: 'test',
-    topicLabel: 'Test',
-    difficulty: 'easy',
-    title,
-    answers,
-    /** Retain paper questions for index-safe Results review (stem/options/explanation). */
-    questions,
-    totalQuestions,
-    totalCorrect,
-    completedAt: Date.now(),
-    source: 'local',
-  };
 }
 
 const styles = StyleSheet.create({

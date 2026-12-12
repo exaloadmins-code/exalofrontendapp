@@ -1,11 +1,12 @@
 /**
- * Typed Test API client — Maths Test (B3.3 contract).
- * English Test must never call these endpoints.
+ * Typed Test API client. Mathematics and English both use these endpoints.
+ * The development blueprint identity is chosen by the subject-aware builder.
  */
 
 import { apiRequest } from '@/services/api/http';
 import {
   buildMathsDevTestStartPayload,
+  buildTestStartPayload,
   MATHS_TEST_DEV_BLUEPRINT,
   usesMathsTestApi,
   type TestBlueprintPurpose,
@@ -14,6 +15,7 @@ import {
 
 export {
   buildMathsDevTestStartPayload,
+  buildTestStartPayload,
   MATHS_TEST_DEV_BLUEPRINT,
   usesMathsTestApi,
 };

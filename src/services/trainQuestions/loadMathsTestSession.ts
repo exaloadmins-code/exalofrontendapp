@@ -1,11 +1,15 @@
 /**
- * Maths Test API session loader — development blueprint exalo-maths-mock v1.
- * English Test continues to use loadTestQuestions (local). No local Maths fallback.
+ * Test API session loader for the development blueprints.
+ * Mathematics: exalo-maths-mock v1. English: exalo-english-mock v1.
+ * No local question fallback and no local examination deadline.
  */
 
 import { assertCurrentEpoch, learningEpoch, runForActiveChild } from '@/auth/learningContext';
 import {
-  buildMathsDevTestStartPayload,
+  buildTestStartPayload,
+  testDevBlueprintFor,
+} from '@/services/api/testBlueprint';
+import {
   startTest,
   type TestStartResponse,
 } from '@/services/api/testApi';
@@ -61,6 +65,26 @@ function expiresAtToMs(expiresAt: string): number {
   return ms;
 }
 
+function assertDevelopmentContract(
+  started: TestStartResponse,
+  expectedQuestionCount: number,
+  expectedDurationMinutes: number,
+): void {
+  if (!Number.isFinite(started.session_id) || started.session_id < 1) {
+    throw new Error('Test start response was malformed.');
+  }
+  if (started.total_questions !== expectedQuestionCount) {
+    throw new Error('Test start response did not match the development paper.');
+  }
+  if (started.time_limit_minutes !== expectedDurationMinutes) {
+    throw new Error('Test start response did not match the development paper.');
+  }
+  if (typeof started.started_at !== 'string' || started.started_at.trim() === '') {
+    throw new Error('Test start response was malformed.');
+  }
+  expiresAtToMs(started.expires_at);
+}
+
 /**
  * Map gameplay question selected_answer into a local answer slot seed.
  * Never uses correctness fields (gameplay endpoint does not expose them).
@@ -101,27 +125,22 @@ export function assertNoGameplayCorrectnessLeak(
   }
 }
 
-export async function startMathsTestSession(params: {
+export async function startTestSession(params: {
   subject: JourneySubject;
 }): Promise<MathsTestSessionLoad> {
-  if (params.subject !== 'maths') {
-    throw new Error('startMathsTestSession is Maths-only.');
-  }
-
+  const blueprint = testDevBlueprintFor(params.subject);
+  const subjectType: TrainSubjectType =
+    params.subject === 'english' ? 'English' : 'Maths';
   const startedEpoch = learningEpoch();
   const started: TestStartResponse = await runForActiveChild((childProfileId) =>
-    startTest(buildMathsDevTestStartPayload(childProfileId)),
+    startTest(buildTestStartPayload(params.subject, childProfileId)),
   );
 
-  if (
-    !Number.isFinite(started.session_id) ||
-    started.session_id < 1 ||
-    !Number.isFinite(started.total_questions) ||
-    started.total_questions < 1
-  ) {
-    throw new Error('Test start response was malformed.');
-  }
-
+  assertDevelopmentContract(
+    started,
+    blueprint.expectedQuestionCount,
+    blueprint.expectedDurationMinutes,
+  );
   const expiresAtMs = expiresAtToMs(started.expires_at);
   const topicLabel = 'Test';
   const bankDifficulty: TrainBankDifficulty = 'Medium';
@@ -130,11 +149,19 @@ export async function startMathsTestSession(params: {
     started.session_id,
     started.total_questions,
   );
+  if (raw.length !== started.total_questions) {
+    throw new Error('Test question paper was incomplete.');
+  }
+  raw.forEach((question, index) => {
+    if (question.question_number !== index + 1) {
+      throw new Error('Test question paper was incomplete.');
+    }
+  });
 
   const questions = raw.map((q) => {
     assertNoGameplayCorrectnessLeak(q);
     return backendGameplayQuestionToRow(q, {
-      subjectType: 'Maths',
+      subjectType,
       topicLabel,
       bankDifficulty,
       sessionId: started.session_id,
@@ -158,8 +185,18 @@ export async function startMathsTestSession(params: {
     questions,
     initialAnswers,
     initialFlags,
-    subjectType: 'Maths',
+    subjectType,
     topicLabel,
     bankDifficulty,
   };
+}
+
+/** Maths callers keep this name. It delegates to the common loader. */
+export async function startMathsTestSession(params: {
+  subject: JourneySubject;
+}): Promise<MathsTestSessionLoad> {
+  if (params.subject !== 'maths') {
+    throw new Error('startMathsTestSession is Maths-only.');
+  }
+  return startTestSession(params);
 }
